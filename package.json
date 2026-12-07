@@ -1,0 +1,27 @@
+{
+  "name": "globberator-3js",
+  "version": "0.1.0",
+  "description": "Procedural clay creatures for three.js: a part and animation library assembled into rigged GLB assets.",
+  "type": "module",
+  "license": "MIT",
+  "main": "src/index.js",
+  "bin": {
+    "globberator": "cli/build.js"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build:viewer": "vite build",
+    "build:beagle": "node cli/build.js examples/beagle/recipe.json --out out/beagle",
+    "render:beagle": "node tools/render.js examples/beagle/recipe.json --out out/beagle/views",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

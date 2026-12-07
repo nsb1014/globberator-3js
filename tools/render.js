@@ -1,0 +1,61 @@
+#!/usr/bin/env node
+// Headless review renders through the real viewer (Vite + Chromium).
+//   node tools/render.js examples/beagle/recipe.json --out DIR
+//        [--views side,front,three_quarter,top,head] [--voxel 0.006] [--bone NAME] [--size 1200x800]
+
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { createServer } from 'vite';
+
+const require = createRequire(import.meta.url);
+
+function parseArgs(argv) {
+  const args = { _: [] };
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i].startsWith('--')) { args[argv[i].slice(2)] = argv[i + 1]; i++; } else args._.push(argv[i]);
+  }
+  return args;
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  if (args._.length !== 1 || !args.out) {
+    console.error('usage: render.js examples/NAME/recipe.json --out DIR [--views a,b] [--voxel V] [--bone NAME]');
+    process.exit(2);
+  }
+  const name = path.basename(path.dirname(path.resolve(args._[0])));
+  const views = (args.views || 'side,front,three_quarter,top,head').split(',');
+  const [width, height] = (args.size || '1200x800').split('x').map(Number);
+  await mkdir(args.out, { recursive: true });
+
+  const server = await createServer({ root: path.resolve(import.meta.dirname, '..'), logLevel: 'error', server: { port: 0 } });
+  await server.listen();
+  const url = server.resolvedUrls.local[0];
+  let playwright;
+  try { playwright = require('playwright'); } catch { playwright = await import('playwright'); }
+  const browser = await playwright.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  try {
+    const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+    page.on('pageerror', (e) => console.error('page error:', e.message));
+    const q = new URLSearchParams({ recipe: name, bare: '1', view: views[0] });
+    if (args.voxel) q.set('voxel', args.voxel);
+    if (args.bone) q.set('bone', args.bone);
+    await page.goto(`${url}?${q}`);
+    await page.waitForFunction(() => window.__viewerReady || window.__viewerError, null, { timeout: 180000 });
+    const error = await page.evaluate(() => window.__viewerError);
+    if (error) throw new Error(error);
+    for (const view of views) {
+      await page.evaluate((v) => window.__setView(v), view);
+      await page.waitForTimeout(400);
+      const file = path.join(args.out, `${view}${args.bone ? `_${args.bone}` : ''}.png`);
+      await page.screenshot({ path: file });
+      console.log(file);
+    }
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+}
+
+main().catch((e) => { console.error(e.stack || e.message); process.exit(1); });

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Globberator 3JS</title>
+  <link rel="stylesheet" href="/viewer/style.css" />
+</head>
+<body>
+  <div id="app"></div>
+  <aside id="panel">
+    <h1>Globberator</h1>
+    <label>Recipe <select id="recipe"></select></label>
+    <label>Clay voxel <select id="voxel">
+      <option value="0.012">0.012 (draft)</option>
+      <option value="0.009" selected>0.009</option>
+      <option value="0.006">0.006 (export)</option>
+    </select></label>
+    <div class="row">
+      <button data-view="side">Side</button>
+      <button data-view="front">Front</button>
+      <button data-view="three_quarter">¾</button>
+      <button data-view="top">Top</button>
+      <button data-view="head">Head</button>
+    </div>
+    <label><input type="checkbox" id="wire" /> Wireframe</label>
+    <label><input type="checkbox" id="bones" /> Skeleton</label>
+    <label>Weights for bone <select id="weights"><option value="">(clay)</option></select></label>
+    <div class="row">
+      <button id="export">Export GLB</button>
+      <label class="file">Open GLB <input type="file" id="open" accept=".glb,.gltf" /></label>
+    </div>
+    <pre id="status">loading…</pre>
+  </aside>
+  <script type="module" src="/viewer/main.js"></script>
+</body>
+</html>
