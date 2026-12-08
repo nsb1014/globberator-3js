@@ -224,6 +224,29 @@ addEventListener('resize', () => {
 });
 window.__setView = setView;
 window.__setClipTime = (name, t) => { playClip(name, t); current?.mixer?.update(0); };
+window.__setLabel = (text) => { $('label').textContent = text || ''; };
+window.__restView = (view) => { playClip(''); setView(view); };
+// Render one frame of a clip on demand and return it as a data URL, with an
+// optional label drawn in. Used by tools/video.js (much faster than screenshots).
+const captureCanvas = document.createElement('canvas');
+window.__captureFrame = (clip, t, label, quality = 0.95) => {
+  playClip(clip, t);
+  current?.mixer?.update(0);
+  controls.update();
+  renderer.render(scene, camera);
+  const src = renderer.domElement;
+  captureCanvas.width = src.width;
+  captureCanvas.height = src.height;
+  const ctx = captureCanvas.getContext('2d');
+  ctx.drawImage(src, 0, 0);
+  if (label) {
+    const px = Math.round(src.height * 0.032);
+    ctx.font = `600 ${px}px system-ui, sans-serif`;
+    ctx.fillStyle = '#333';
+    ctx.fillText(label, px, src.height - px);
+  }
+  return captureCanvas.toDataURL('image/jpeg', quality);
+};
 
 renderer.setAnimationLoop(() => {
   const dt = clock.getDelta();

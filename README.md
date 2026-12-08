@@ -41,6 +41,21 @@ node tools/render.js examples/beagle/recipe.json --out out/views \
 `--bone` paints that bone's skin weights as a heat map. `--clip walk --frames 8`
 renders frames sampled evenly through a clip.
 
+Record clips to an MP4 (needs `ffmpeg` on `PATH`, or set `FFMPEG`):
+
+```sh
+npm run video:beagle
+node tools/video.js examples/beagle/recipe.json --out out/beagle.mp4 \
+  [--clips idle,walk,run] [--view side|front|three_quarter|top|head] \
+  [--seconds 3] [--fps 30] [--size 1280x720] [--voxel 0.008] [--no-label]
+```
+
+Each clip plays for at least `--seconds` (whole loops) under a fixed camera,
+labelled with its name. Frames are rendered on demand in headless Chromium, so
+output is frame-exact regardless of machine speed. Without a GPU, Chromium
+renders in software: about 4 frames per second at 1280×720 (a 17 s video of
+all five Beagle clips takes ~2 minutes).
+
 ## How it works
 
 1. **Layout** (`src/assemble.js`, `src/recipe.js`): trunk bones are laid along

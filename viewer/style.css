@@ -12,3 +12,5 @@ button, .file { padding: 4px 8px; border: 1px solid #999; border-radius: 4px; ba
 body.bare #panel { display: none; }
 .inline { flex-direction: row !important; align-items: center; gap: 6px; }
 #scrub { width: 100%; }
+#label { position: fixed; left: 24px; bottom: 20px; font: 600 22px/1.2 system-ui, sans-serif; color: #333; display: none; }
+body.bare #label:not(:empty) { display: block; }

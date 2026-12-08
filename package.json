@@ -13,7 +13,8 @@
     "build:viewer": "vite build",
     "build:beagle": "node cli/build.js examples/beagle/recipe.json --out out/beagle",
     "render:beagle": "node tools/render.js examples/beagle/recipe.json --out out/beagle/views",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "video:beagle": "node tools/video.js examples/beagle/recipe.json --out out/beagle/beagle.mp4 --view three_quarter"
   },
   "dependencies": {
     "three": "^0.187.0"
