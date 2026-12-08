@@ -113,10 +113,19 @@ function setView(name) {
   let target = center.clone();
   let d = dist;
   let dir = dirs[name];
+  if (name === 'paw' || name === 'paw_side') {
+    const paw = current.mesh?.skeleton?.getBoneByName('fore_paw_L');
+    if (paw) {
+      target = paw.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, -size.y * 0.01, size.z * 0.03));
+      d = dist * 0.13;
+      dir = name === 'paw' ? [0.9, 0.35, 0.8] : [1, 0.08, 0];
+    }
+  }
   if (name === 'head') {
     const head = current.mesh?.skeleton?.getBoneByName('head');
     if (head) {
-      target = head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0, 0.18));
+      // Offset forward in proportion to body length so it works in metres or creature units.
+      target = head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0, size.z * 0.107));
       d = dist * 0.32;
       dir = [0.8, 0.15, 0.75];
     }
