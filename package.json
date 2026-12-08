@@ -6,27 +6,27 @@
   "license": "MIT",
   "main": "src/index.js",
   "bin": {
-    "globberator": "cli/build.js"
+    "globberator": "cli/globberator.js"
   },
   "scripts": {
     "dev": "vite",
     "build:viewer": "vite build",
-    "build:beagle": "node cli/build.js examples/beagle/recipe.json --out out/beagle",
+    "build:beagle": "node cli/globberator.js build examples/beagle/recipe.json --out out/beagle",
     "render:beagle": "node tools/render.js examples/beagle/recipe.json --out out/beagle/views",
     "test": "node --test test/*.test.js",
-    "video:beagle": "node tools/video.js examples/beagle/recipe.json --out out/beagle/beagle.mp4 --view three_quarter"
+    "video:beagle": "node tools/video.js examples/beagle/recipe.json --out out/beagle/beagle.mp4 --view three_quarter",
+    "globberator": "node cli/globberator.js"
   },
   "dependencies": {
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.5.1",
+    "gltf-validator": "^2.0.0-dev.3.10",
     "meshoptimizer": "^1.3.0",
     "mikktspace": "^1.1.1",
     "pngjs": "^7.0.0",
     "three": "^0.187.0",
     "three-mesh-bvh": "^0.10.0",
-    "xatlas-wasm": "^0.2.0",
-    "xatlasjs": "^0.2.0",
-    "gltf-validator": "^2.0.0-dev.3.10"
+    "xatlas-wasm": "^0.2.0"
   },
   "devDependencies": {
     "vite": "^8.4.1"

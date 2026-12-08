@@ -9,6 +9,7 @@ import { limbChain } from './limb.js';
 import { pawDigitigrade } from './paw.js';
 import { profileHead } from './head.js';
 import { dropEar } from './ear.js';
+import { blob } from './blob.js';
 
 export const BODY_GENERATORS = {
   spine_body: spineBody,
@@ -26,6 +27,7 @@ export const TIP_GENERATORS = {
 export const PART_GENERATORS = {
   profile_head: profileHead,
   drop_ear: dropEar,
+  blob,
 };
 
 export function generatorFor(table, id, kind) {

@@ -1,9 +1,13 @@
 # Globberator 3JS
 
-Procedural clay creatures for three.js. A JSON recipe places a spine, limbs and
-parts from a part library; the assembler blends every part into one smooth
-clay surface, rigs it, and exports a skinned GLB. The same code runs in Node
-(command line) and in the browser (live viewer).
+Procedural clay creatures as game assets, built with three.js. A JSON recipe
+places a spine, limbs and parts from a part library. The assembler blends
+every part into one smooth clay surface and rigs it. The export then produces a
+game-ready GLB: LODs, baked textures, real-world scale, clips with footfall
+events, sockets and collision shapes. The same code runs in Node (command line)
+and in the browser (live viewer).
+
+Agents drive it through one JSON command line; see [AGENTS.md](AGENTS.md).
 
 This is a three.js-native rebuild of [Globberator](https://github.com/nsb1014/globberator),
 which built creatures in Blender. There is no Blender dependency.
@@ -12,30 +16,50 @@ which built creatures in Blender. There is no Blender dependency.
 
 ![Beagle walk cycle](docs/beagle-walk.png)
 
+![Dense clay, then LOD0, LOD1 and LOD2 with baked maps](docs/beagle-lods.png)
+
 ## Quick start
 
 ```sh
 npm install
-npm run build:beagle      # → out/beagle/beagle.glb + beagle.report.json
+npm run build:beagle      # → out/beagle/beagle.glb, beagle.asset.json, beagle.report.json
 npm run dev               # live viewer at http://localhost:5173
 npm test
 ```
 
-Build any recipe:
+All commands go through `node cli/globberator.js` (the `globberator` bin):
 
 ```sh
-node cli/build.js RECIPE.json --out DIR [--voxel 0.008] [--smoothing 3] [--no-anim] [--clips walk,run]
+globberator new --out work/fox.json --name Fox          # starter quadruped
+globberator search pointed ear                          # library specs, ranked
+globberator describe --part paw_digitigrade             # controls, attach rules, limits
+globberator surface work/fox.json 0.1 0.7 0.2           # point → mount + clay distance
+globberator attach work/fox.json ear.json --on head --out work/fox2.json
+globberator apply work/fox2.json ops.json --out work/fox3.json
+globberator build work/fox3.json --out out/fox [--root-motion] [--lods 20000,8000,3000] [--texture 1024]
 ```
 
-The report next to the GLB lists each clip's duration, in-place ground speed,
-body drop, IK reach and foot checks, plus `exportChecks.missingClips` against
-the recipe's `expectations.clips`.
+`build` writes:
+
+- `NAME.glb`:
+  - `NAME_LOD0/1/2` (20k/8k/3k triangles by default) on one skeleton.
+  - One material with baked base colour, normal and ORM textures (PNG).
+  - Clips, zero-weight socket joints, and glTF extras with speeds and footfall
+    events.
+  - No mesh compression, since engine importers don't all support Draco or meshopt.
+- `NAME.asset.json`: the same metadata as a sidecar, plus collision capsules.
+- `NAME.report.json`: clip checks (reach, foot error, body drop, speed in
+  m/s), LOD and bake stats, Khronos validator output and bone-naming
+  issues. Validator errors fail the build.
+
+`--dense` writes the dense vertex-coloured clay instead of LODs.
 
 Review renders through the real viewer in headless Chromium:
 
 ```sh
-node tools/render.js examples/beagle/recipe.json --out out/views \
+globberator render examples/beagle/recipe.json --out out/views \
   [--views side,front,three_quarter,top,head] [--voxel 0.008] [--bone fore_lower_L]
+globberator render --glb out/beagle/beagle.glb --out out/views --lod 2
 ```
 
 `--bone` paints that bone's skin weights as a heat map. `--clip walk --frames 8`
@@ -80,8 +104,17 @@ all five Beagle clips takes ~2 minutes).
    planted with the same IK. Ears follow a damped spring driven by head pitch
    and acceleration. Locomotion is in place; the report gives the ground speed
    for moving the root.
-6. **Export** (`src/export/glb.js`): three.js `GLTFExporter`, with a small
-   `FileReader` shim for Node.
+6. **Game export** (`src/pipeline.js`, `src/game/`, `src/export/`):
+   - Scale to metres from `recipe.scale` (the Beagle is 0.37 m at the withers).
+   - Simplify the clay to LOD0 with meshoptimizer, so every LOD0 vertex is a
+     clay vertex and keeps its weights exactly.
+   - Unwrap LOD0 with xatlas, then simplify it to LOD1/LOD2. Seams are
+     preserved, so all LODs share one texture set.
+   - Compute MikkTSpace tangents. Bake normal, colour and AO by casting rays
+     from LOD0 to the dense clay (three-mesh-bvh).
+   - Export with `GLTFExporter`, then add the textures and extras with
+     glTF-Transform.
+   - Validate with the Khronos glTF validator.
 
 ### Recipe format
 
@@ -94,7 +127,9 @@ front), +X to the creature's left. See `examples/beagle/recipe.json`:
 | `rig.spine` | Which stations carry trunk bones (pelvis … head) |
 | `body` | Trunk generator: `spine_body` (from the stations) or `profile_body` (traced dorsal/ventral profile) |
 | `limbs` | Jointed chains: `mount`, world-space `segments` (left side, mirrored by default), per-joint `radii`, optional `tip` part |
-| `parts` | Mounted parts: `profile_head`, or `drop_ear` mounted `on` another part |
+| `parts` | Mounted parts: `profile_head`, `blob` (blockout ellipsoid), or parts such as `drop_ear` mounted `on` another part |
+| `scale` | Real-world size: `{measure: "withers", meters: 0.37}` or `{metersPerUnit}` |
+| `sockets` | Extra attach points `{name, bone, at}` beyond the defaults (head, mouth, paws, tail tip) |
 | `clay` | `voxel` size, `smoothing` iterations, `weightFalloff` |
 | `motion` | `fps`, `include` (clip names), and per-clip overrides of the defaults in `src/anim/quadruped.js` |
 | `expectations` | Clips and views the delivered asset must have |
@@ -113,14 +148,14 @@ trip.
 
 | Area | State |
 | --- | --- |
-| Project, viewer, CLI, GLB export | Done |
+| Project, viewer, CLI, recipe commands | Done (`new`, `search`, `describe`, `surface`, `attach`, `apply`, `build`, `render`, `video`) |
 | Library data (328 part specs, 348 animation sheets) | Copied to `library/` |
 | Clay surface and assembler | Done: one closed skinned mesh, rest pose on the ground |
-| Part generators | `spine_body`, `profile_body`, `chain` limbs, `paw_digitigrade`, `profile_head`, `drop_ear`. The other library ids still need generators |
-| Beagle example | Builds in ~1.5 s at voxel 0.008 (78k vertices, 34 bones, 5 clips, 6.8 MB GLB) |
-| Beagle clips | `idle`, `walk`, `trot`, `run` (gallop), `sniff`: looping, feet planted in stance, exported in the GLB |
+| Part generators | `spine_body`, `profile_body`, `chain` limbs, `paw_digitigrade`, `profile_head`, `drop_ear`, `blob`. The other library ids still need generators |
+| Game export | LOD0/1/2, xatlas UVs, baked base colour, normal and ORM, metres, sockets, collision capsules, footfall events, optional root motion, glTF validation |
+| Beagle example | ~15 s build: 20k/8k/3k triangles, 41 joints (7 sockets), 5 clips, 1024² maps, 3.2 MB GLB |
+| Beagle clips | `idle`, `walk` 0.51 m/s, `trot` 1.27 m/s, `run` (gallop) 2.22 m/s, `sniff`. They loop, keep feet planted in stance, and carry footfall events |
 | Motion families | Quadrupeds only; other body plans need their own generators |
-| Decimation for game budgets | Not started; meshes are dense (voxel 0.006 gives 132k vertices, 11 MB) |
 
 ## Beagle provenance
 
@@ -141,8 +176,11 @@ MIT
 
 ## Known limits (Beagle)
 
-- The traced standing pose has nearly straight hind legs, so the gaits lower
-  the body to keep reach: walk 2.3 cm, trot 3.4 cm, gallop 7.8 cm.
+- The traced standing pose has nearly straight hind legs, so the gaits shift
+  the hind stride window forward and lower the body to keep reach: walk 1.1 cm,
+  trot 1.7 cm, gallop 2.4 cm (in metres at 0.38 m per unit).
+- Reach also caps speed: the gallop runs at 2.2 m/s, well below a real
+  beagle's top speed.
 - With the feet planted, the sniff brings the nose to about half of leg height,
   not to the ground. Bending the neck further curled the head under the chest.
   A slight crease forms at the throat at full dip.
