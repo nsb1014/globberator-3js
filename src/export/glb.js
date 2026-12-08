@@ -27,14 +27,18 @@ function ensureFileReader() {
   };
 }
 
-/** Export a creature (mesh with its bones) and clips to GLB bytes. */
+/** Export a creature (mesh with its bones, or a whole Scene) and clips to GLB bytes. */
 export async function exportGLB(mesh, { animations = [], name } = {}) {
   ensureFileReader();
-  const scene = new THREE.Scene();
-  scene.name = name || mesh.name;
-  scene.add(mesh);
+  // A Scene is exported as given; anything else is wrapped in a scene for the call.
+  const own = !mesh.isScene;
+  const scene = own ? new THREE.Scene() : mesh;
+  if (own) {
+    scene.name = name || mesh.name;
+    scene.add(mesh);
+  }
   const exporter = new GLTFExporter();
   const result = await exporter.parseAsync(scene, { binary: true, animations, onlyVisible: false });
-  scene.remove(mesh);
+  if (own) scene.remove(mesh);
   return new Uint8Array(result);
 }

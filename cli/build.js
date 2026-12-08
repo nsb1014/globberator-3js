@@ -1,14 +1,12 @@
 #!/usr/bin/env node
-// Build a creature recipe into a rigged clay GLB.
-//   node cli/build.js RECIPE.json --out DIR [--voxel 0.006] [--smoothing 3]
+// Build a creature recipe into a game-ready GLB.
+//   node cli/build.js RECIPE.json --out DIR [options]
 
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { assemble } from '../src/assemble.js';
-import { exportGLB } from '../src/export/glb.js';
-import { buildClips } from '../src/anim/index.js';
+import { buildAsset } from '../src/pipeline.js';
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -22,46 +20,65 @@ function parseArgs(argv) {
   return args;
 }
 
-const USAGE = 'usage: globberator RECIPE.json --out DIR [--voxel V] [--smoothing N] [--name FILE] [--no-anim] [--clips a,b]';
+export const BUILD_USAGE = `usage: globberator build RECIPE.json --out DIR [options]
+  --name FILE          output base name (default: recipe name)
+  --no-anim            static asset
+  --clips a,b          only these clips
+  --root-motion        locomotion clips move the root joint (default: in place, speed in extras)
+  --dense              dense vertex-coloured clay, no LODs or textures
+  --lods 20000,8000,3000   triangle budgets per LOD
+  --texture 1024       baked texture size
+  --voxel V --smoothing N  clay resolution
+  --textures           also write the baked PNGs beside the GLB`;
 
-async function main() {
-  const args = parseArgs(process.argv.slice(2));
+export async function build(argv) {
+  const args = parseArgs(argv);
   if (args.help || args._.length !== 1 || !args.out) {
-    console.error(USAGE);
-    process.exit(args.help ? 0 : 2);
+    console.error(BUILD_USAGE);
+    return args.help ? 0 : 2;
   }
   const recipe = JSON.parse(await readFile(args._[0], 'utf8'));
   const options = {
     onProgress: (stage) => process.stderr.write(`  ${stage}\n`),
+    anim: !args['no-anim'],
+    dense: Boolean(args.dense),
+    rootMotion: Boolean(args['root-motion']),
   };
   if (args.voxel) options.voxel = Number(args.voxel);
   if (args.smoothing) options.smoothing = Number(args.smoothing);
-  const asset = assemble(recipe, options);
+  if (args.clips) options.clips = String(args.clips).split(',');
+  if (args.lods) options.triangles = String(args.lods).split(',').map(Number);
+  if (args.texture) options.texture = Number(args.texture);
+
+  const result = await buildAsset(recipe, options);
   const base = args.name || (recipe.name || 'creature').toLowerCase().replace(/[^a-z0-9]+/g, '_');
   await mkdir(args.out, { recursive: true });
-  const motion = args['no-anim'] ? { clips: [], report: [] }
-    : buildClips(asset, recipe, args.clips ? { only: String(args.clips).split(',') } : {});
-  const glb = await exportGLB(asset.mesh, { animations: motion.clips });
   const glbPath = path.join(args.out, `${base}.glb`);
-  await writeFile(glbPath, glb);
-  const expected = recipe.expectations?.clips || [];
-  const names = motion.clips.map((c) => c.name);
-  const report = {
-    ...asset.report,
-    contacts: asset.contacts,
-    clips: motion.report,
-    exportChecks: {
-      missingClips: args['no-anim'] ? [] : expected.filter((n) => !names.includes(n)),
-      unexpectedClips: expected.length ? names.filter((n) => !expected.includes(n)) : [],
-    },
-    glb: path.basename(glbPath),
-    bytes: glb.length,
-  };
-  await writeFile(path.join(args.out, `${base}.report.json`), `${JSON.stringify(report, null, 2)}\n`);
-  console.log(JSON.stringify({ glb: glbPath, vertices: report.vertices, triangles: report.triangles, bones: report.bones, clips: names, ms: report.timings.total }));
+  await writeFile(glbPath, result.glb);
+  await writeFile(path.join(args.out, `${base}.asset.json`), `${JSON.stringify(result.sidecar, null, 2)}\n`);
+  await writeFile(path.join(args.out, `${base}.report.json`), `${JSON.stringify({ ...result.report, glb: path.basename(glbPath) }, null, 2)}\n`);
+  if (args.textures) for (const [name, png] of Object.entries(result.textures)) await writeFile(path.join(args.out, name), png);
+
+  const { validation } = result.report;
+  console.log(JSON.stringify({
+    glb: glbPath,
+    lods: result.sidecar.lods.map((l) => l.triangles),
+    bones: result.sidecar.skeleton.bones,
+    clips: Object.fromEntries(Object.entries(result.sidecar.clips).map(([k, v]) => [k, v.speed])),
+    metersPerUnit: result.sidecar.metersPerUnit,
+    validation: { errors: validation.errors, warnings: validation.warnings },
+    missingClips: result.report.exportChecks.missingClips,
+  }));
+  if (validation.errors) {
+    console.error(validation.messages.join('\n'));
+    return 1;
+  }
+  return 0;
 }
 
-main().catch((error) => {
-  console.error(error.stack || error.message);
-  process.exit(1);
-});
+if (import.meta.url === `file://${process.argv[1]}`) {
+  build(process.argv.slice(2)).then((code) => process.exit(code), (error) => {
+    console.error(error.stack || error.message);
+    process.exit(1);
+  });
+}

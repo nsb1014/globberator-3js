@@ -27,25 +27,25 @@ export const PAWED_QUADRUPED_CLIPS = {
     tail: { wag: 4, rate: 1 },
   },
   walk: {
-    type: 'gait', period: 0.8, duty: 0.62, stride: 0.32, lift: 0.065,
+    type: 'gait', period: 0.6, duty: 0.62, stride: 0.5, lift: 0.065,
     // Lateral-sequence walk: each hind foot is followed by the fore foot on its side.
     offsets: { hind_L: 0, fore_L: 0.25, hind_R: 0.5, fore_R: 0.75 },
     bob: { amp: 0.007, harmonic: 2, phase: 0.1 },
     roll: 1.2, yaw: 2.5, headNod: { amp: 2, harmonic: 2, phase: 0.2 },
     tail: { wag: 7, harmonic: 1 },
-    legs: { foreleg: { pastern: 45, curl: 55 }, hindleg: { pastern: 30, curl: 30 } },
+    legs: { foreleg: { pastern: 45, curl: 55, center: 0.05 }, hindleg: { pastern: 30, curl: 30, center: 0.15 } },
   },
   trot: {
-    type: 'gait', period: 0.5, duty: 0.45, stride: 0.36, lift: 0.08,
+    type: 'gait', period: 0.4, duty: 0.45, stride: 0.6, lift: 0.08,
     // Diagonal pairs move together.
     offsets: { hind_L: 0, fore_R: 0, hind_R: 0.5, fore_L: 0.5 },
     bob: { amp: 0.012, harmonic: 2, phase: 0.05 },
     roll: 0.6, yaw: 1.5, headNod: { amp: 1.5, harmonic: 2, phase: 0.1 },
     tail: { wag: 6, harmonic: 1 },
-    legs: { foreleg: { pastern: 60, curl: 65 }, hindleg: { pastern: 40, curl: 35 } },
+    legs: { foreleg: { pastern: 60, curl: 65, center: 0.05 }, hindleg: { pastern: 40, curl: 35, center: 0.15 } },
   },
   run: {
-    type: 'gait', period: 0.42, duty: 0.32, stride: 0.44, lift: 0.1,
+    type: 'gait', period: 0.32, duty: 0.3, stride: 0.56, lift: 0.1,
     // Transverse gallop: hind pair, then fore pair, one lead each.
     offsets: { hind_L: 0, hind_R: 0.1, fore_L: 0.5, fore_R: 0.6 },
     bob: { amp: 0.02, harmonic: 1, phase: 0.25 },
@@ -54,7 +54,7 @@ export const PAWED_QUADRUPED_CLIPS = {
     flex: { amp: 9, phase: 0.72 },
     headNod: { amp: 3, harmonic: 1, phase: 0.55 },
     tail: { wag: 3, harmonic: 1, lift: -12 },
-    legs: { foreleg: { pastern: 75, curl: 70 }, hindleg: { pastern: 45, curl: 40 } },
+    legs: { foreleg: { pastern: 75, curl: 70, center: 0.08 }, hindleg: { pastern: 45, curl: 40, center: 0.18 } },
   },
   sniff: {
     type: 'sniff', duration: 3.6,
@@ -237,7 +237,9 @@ function gaitPose(rig, spec, u) {
         dy = Math.max(dy, contact.y - rest.y - o.y + 0.004 * Math.sin(Math.PI * s));
       }
     }
-    const target = new THREE.Vector3(rest.x, rest.y + dy, rest.z + dz);
+    // `center` shifts the foot's stride window forward of its rest spot (units),
+    // for legs that stand behind their hip and run out of reach on the push-off.
+    const target = new THREE.Vector3(rest.x, rest.y + dy, rest.z + dz + (params.center || 0));
     const ik = solveLeg(rig, leg, target, pastern, curl);
     legs.push({ key: leg.key, stance, target, ik });
   }
@@ -405,6 +407,25 @@ function autoDrop(rig, spec, fps, margin = 0.985) {
   return hi;
 }
 
+/**
+ * Footfall events for a gait clip. A foot touches down at local phase 0 and
+ * lifts off at `duty`; its clip time is shifted by the foot's offset.
+ * Every default gait puts the left hind touchdown at time 0, so normalised
+ * clip time is a shared gait phase and gaits can be sync-blended.
+ */
+export function gaitEvents(spec, duration) {
+  const events = [];
+  for (const [foot, offset] of Object.entries(spec.offsets || {})) {
+    const down = frac(-offset);
+    const up = frac(spec.duty - offset);
+    events.push({ time: down * duration, phase: down, type: 'footdown', foot });
+    events.push({ time: up * duration, phase: up, type: 'footup', foot });
+  }
+  const r = (x) => Math.round(x * 1e6) / 1e6;
+  return events.map((e) => ({ ...e, time: r(e.time), phase: r(e.phase) }))
+    .sort((a, b) => a.time - b.time || a.foot.localeCompare(b.foot));
+}
+
 /** Generate one looping clip by sampling a pose function. */
 function bake(rig, name, duration, fps, poseAt) {
   const n = Math.max(2, Math.round(duration * fps));
@@ -485,12 +506,19 @@ export function buildQuadrupedClips(asset, recipe, { only } = {}) {
       const gait = { ...spec, drop: spec.drop ?? autoDrop(rig, spec, fps) };
       result = bake(rig, name, spec.period, fps, (u) => gaitPose(rig, gait, u));
       result.report.drop = gait.drop;
+      result.report.type = 'locomotion';
+      result.report.gait = { period: spec.period, duty: spec.duty, offsets: spec.offsets, stride: spec.stride };
+      result.report.events = gaitEvents(spec, result.report.duration);
     } else if (spec.type === 'idle') {
       result = bake(rig, name, spec.duration, fps, (u) => idlePose(rig, spec, u));
+      result.report.type = 'idle';
+      result.report.events = [];
     } else if (spec.type === 'sniff') {
       const reach = solveSniffReach(rig, spec);
       result = bake(rig, name, spec.duration, fps, (u) => sniffPose(rig, spec, u, reach));
       result.report.neckReach = reach;
+      result.report.type = 'action';
+      result.report.events = spec.dips.map(([a, b]) => ({ time: ((a + b) / 2) * spec.duration, phase: (a + b) / 2, type: 'sniff' }));
       sniffPose(rig, spec, (spec.dips[0][0] + spec.dips[0][1]) / 2, reach);
       rig.poser.update();
       result.report.noseHeight = rig.nose ? rig.poser.carried(rig.head, rig.nose).y : null;

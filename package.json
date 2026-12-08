@@ -17,7 +17,16 @@
     "video:beagle": "node tools/video.js examples/beagle/recipe.json --out out/beagle/beagle.mp4 --view three_quarter"
   },
   "dependencies": {
-    "three": "^0.187.0"
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "meshoptimizer": "^1.3.0",
+    "mikktspace": "^1.1.1",
+    "pngjs": "^7.0.0",
+    "three": "^0.187.0",
+    "three-mesh-bvh": "^0.10.0",
+    "xatlas-wasm": "^0.2.0",
+    "xatlasjs": "^0.2.0",
+    "gltf-validator": "^2.0.0-dev.3.10"
   },
   "devDependencies": {
     "vite": "^8.4.1"

@@ -175,14 +175,33 @@ async function build(name) {
 }
 
 async function openGLB(file) {
+  await showGLB(await file.arrayBuffer(), file.name);
+}
+
+// Load GLB bytes. Game assets carry NAME_LOD0..N meshes on one skeleton; only
+// the selected LOD (?lod=N, default 0) is shown.
+async function showGLB(buffer, label) {
   const loader = new GLTFLoader();
-  const gltf = await loader.parseAsync(await file.arrayBuffer(), '');
-  let mesh = null;
-  gltf.scene.traverse((o) => { if (o.isSkinnedMesh || (o.isMesh && !mesh)) mesh = o; });
+  const gltf = await loader.parseAsync(buffer, '');
+  const lodWanted = Number(params.get('lod') || 0);
+  const lods = [];
+  gltf.scene.traverse((o) => {
+    const m = o.isMesh && /_LOD(\d+)$/.exec(o.name);
+    if (m) lods[Number(m[1])] = o;
+  });
+  let mesh = lods[lodWanted] || null;
+  for (const lod of lods) if (lod) lod.visible = lod === mesh;
+  if (!mesh) gltf.scene.traverse((o) => { if (o.isSkinnedMesh || (o.isMesh && !mesh)) mesh = o; });
   const mixer = new THREE.AnimationMixer(gltf.scene);
   show(gltf.scene, mesh, { mixer, clips: gltf.animations });
-  if (gltf.animations[0]) { $('clip').value = gltf.animations[0].name; playClip(gltf.animations[0].name); }
-  status(`${file.name}\nclips: ${gltf.animations.map((c) => c.name).join(', ') || 'none'}`);
+  if (params.get('clip')) {
+    $('clip').value = params.get('clip');
+    playClip(params.get('clip'), params.has('t') ? Number(params.get('t')) : null);
+  } else if (gltf.animations[0]) { $('clip').value = gltf.animations[0].name; playClip(gltf.animations[0].name); }
+  const tris = mesh?.geometry.index ? mesh.geometry.index.count / 3 : 0;
+  status(`${label}${lods.length ? `\n${mesh.name}: ${tris.toLocaleString()} tris (${lods.length} LODs)` : ''}\n`
+    + `clips: ${gltf.animations.map((c) => c.name).join(', ') || 'none'}`);
+  window.__viewerReady = true;
 }
 
 // UI wiring.
@@ -258,7 +277,11 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
 });
 
-build($('recipe').value).catch((error) => {
+const start = params.get('glb')
+  ? fetch(params.get('glb')).then((r) => { if (!r.ok) throw new Error(`cannot fetch ${params.get('glb')}`); return r.arrayBuffer(); })
+    .then((b) => showGLB(b, params.get('glb').split('/').pop()))
+  : build($('recipe').value);
+start.catch((error) => {
   status(`error: ${error.message}`);
   console.error(error);
   window.__viewerError = error.message;
