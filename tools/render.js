@@ -43,6 +43,7 @@ async function main() {
     const q = new URLSearchParams({ recipe: name, bare: '1', view: views[0] });
     if (args.glb) q.set('glb', `/@fs${path.resolve(args.glb)}`);
     if (args.lod) q.set('lod', args.lod);
+    if (args.glb && !args.clip) q.set('rest', '1');
     if (args.voxel) q.set('voxel', args.voxel);
     if (args.bone) q.set('bone', args.bone);
     await page.goto(`${url}?${q}`);

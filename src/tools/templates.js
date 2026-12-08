@@ -16,10 +16,10 @@ export const TEMPLATES = {
       { id: 'r2', y: 0.74, z: -0.45, w: 0.17, h: 0.2 },
       { id: 'r3', y: 0.73, z: -0.2, w: 0.18, h: 0.22 },
       { id: 'r4', y: 0.74, z: 0.05, w: 0.18, h: 0.23 },
-      { id: 'r5', y: 0.76, z: 0.2, w: 0.16, h: 0.21 },
-      { id: 'r6', y: 0.86, z: 0.32, w: 0.11, h: 0.12 },
-      { id: 'r7', y: 1.0, z: 0.42, w: 0.09, h: 0.1 },
-      { id: 'r8', y: 1.1, z: 0.48, w: 0.08, h: 0.08 },
+      { id: 'r5', y: 0.78, z: 0.22, w: 0.155, h: 0.2 },
+      { id: 'r6', y: 0.87, z: 0.33, w: 0.125, h: 0.15 },
+      { id: 'r7', y: 0.98, z: 0.42, w: 0.105, h: 0.115 },
+      { id: 'r8', y: 1.08, z: 0.49, w: 0.095, h: 0.095 },
     ],
     rig: {
       spine: [
@@ -32,13 +32,14 @@ export const TEMPLATES = {
         { name: 'head', station: 'r8' },
       ],
     },
-    body: { part: 'spine_body', params: { samples: 64 } },
+    body: { part: 'spine_body', params: { samples: 64, blend: 0.06 } },
     limbs: [
       {
-        uid: 'fore', role: 'foreleg', mount: { bind: ['r4', 'r5', 0.6], theta: -20, depth: 0.8 },
+        uid: 'fore', role: 'foreleg', mount: { bind: ['r4', 'r5', 0.6], theta: -27, depth: 0.8 },
         joints: ['upper', 'lower', 'pastern'], terminal: 'paw',
-        segments: [[0.0092, -0.2424, -0.1163], [0, -0.379, 0.0803], [0.003, -0.0426, 0.0062]],
-        radii: [0.085, 0.062, 0.039, 0.036], rootBlend: 0.07,
+        // The carpus sits about a quarter of the way up the leg, so the wrist folds like a dog's in swing.
+        segments: [[0.0092, -0.2424, -0.1163], [0, -0.25014, 0.053], [0.003, -0.17146, 0.0335]],
+        radii: [0.085, 0.062, 0.0457, 0.036], rootBlend: 0.07,
         tip: { part: 'paw_digitigrade', params: { size: 0.75 }, forward: [0, 0, 1], up: [0, 1, 0] },
       },
       {

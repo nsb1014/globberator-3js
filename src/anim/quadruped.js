@@ -33,7 +33,7 @@ export const PAWED_QUADRUPED_CLIPS = {
     bob: { amp: 0.007, harmonic: 2, phase: 0.1 },
     roll: 1.2, yaw: 2.5, headNod: { amp: 2, harmonic: 2, phase: 0.2 },
     tail: { wag: 7, harmonic: 1 },
-    legs: { foreleg: { pastern: 45, curl: 55, center: 0.05 }, hindleg: { pastern: 30, curl: 30, center: 0.15 } },
+    legs: { foreleg: { pastern: 85, curl: 100, lift: 0.1, center: 0.05 }, hindleg: { pastern: 30, curl: 30, center: 0.15 } },
   },
   trot: {
     type: 'gait', period: 0.4, duty: 0.45, stride: 0.6, lift: 0.08,
@@ -42,10 +42,10 @@ export const PAWED_QUADRUPED_CLIPS = {
     bob: { amp: 0.012, harmonic: 2, phase: 0.05 },
     roll: 0.6, yaw: 1.5, headNod: { amp: 1.5, harmonic: 2, phase: 0.1 },
     tail: { wag: 6, harmonic: 1 },
-    legs: { foreleg: { pastern: 60, curl: 65, center: 0.05 }, hindleg: { pastern: 40, curl: 35, center: 0.15 } },
+    legs: { foreleg: { pastern: 95, curl: 110, lift: 0.12, center: 0.03 }, hindleg: { pastern: 40, curl: 35, center: 0.15 } },
   },
   run: {
-    type: 'gait', period: 0.32, duty: 0.3, stride: 0.56, lift: 0.1,
+    type: 'gait', period: 0.3, duty: 0.28, stride: 0.46, lift: 0.1,
     // Transverse gallop: hind pair, then fore pair, one lead each.
     offsets: { hind_L: 0, hind_R: 0.1, fore_L: 0.5, fore_R: 0.6 },
     bob: { amp: 0.02, harmonic: 1, phase: 0.25 },
@@ -54,7 +54,7 @@ export const PAWED_QUADRUPED_CLIPS = {
     flex: { amp: 9, phase: 0.72 },
     headNod: { amp: 3, harmonic: 1, phase: 0.55 },
     tail: { wag: 3, harmonic: 1, lift: -12 },
-    legs: { foreleg: { pastern: 75, curl: 70, center: 0.08 }, hindleg: { pastern: 45, curl: 40, center: 0.18 } },
+    legs: { foreleg: { pastern: 105, curl: 120, lift: 0.14, center: 0.03 }, hindleg: { pastern: 45, curl: 40, center: 0.18 } },
   },
   sniff: {
     type: 'sniff', duration: 3.6,
@@ -227,9 +227,17 @@ function gaitPose(rig, spec, u) {
       const h01 = -2 * s ** 3 + 3 * s ** 2; const h11 = s ** 3 - s ** 2;
       dz = h00 * (-spec.stride / 2) + h10 * m + h01 * (spec.stride / 2) + h11 * m;
       const arc = Math.sin(Math.PI * s);
-      dy = spec.lift * arc;
-      pastern = (params.pastern || 0) * Math.sin(Math.PI * Math.min(1, s * 1.15));
-      curl = (params.curl || 0) * Math.sin(Math.PI * Math.min(1, s * 1.1)) ** 2;
+      dy = (params.lift ?? spec.lift) * arc;
+      // The wrist/hock folds early in the swing and is straight again by
+      // ~80% of it, so the paw reaches forward and lands flat (toes slightly
+      // up just before contact) instead of arriving toes-first.
+      const fold = Math.min(1, s / (params.foldEnd ?? 0.8));
+      pastern = (params.pastern || 0) * Math.sin(Math.PI * Math.min(1, s / 0.85));
+      curl = (params.curl || 0) * Math.sin(Math.PI * fold) ** 2;
+      if (s > (params.foldEnd ?? 0.8)) {
+        const r = (s - (params.foldEnd ?? 0.8)) / (1 - (params.foldEnd ?? 0.8));
+        curl -= (params.reach ?? 8) * Math.sin(Math.PI * r);
+      }
       // Lift enough that the curled sole clears the ground.
       for (const contact of Object.values(leg.contacts)) {
         const o = contact.clone().sub(rest).applyAxisAngle(X, curl * D2R);

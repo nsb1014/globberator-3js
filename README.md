@@ -154,7 +154,7 @@ trip.
 | Part generators | `spine_body`, `profile_body`, `chain` limbs, `paw_digitigrade`, `profile_head`, `drop_ear`, `blob`. The other library ids still need generators |
 | Game export | LOD0/1/2, xatlas UVs, baked base colour, normal and ORM, metres, sockets, collision capsules, footfall events, optional root motion, glTF validation |
 | Beagle example | ~15 s build: 20k/8k/3k triangles, 41 joints (7 sockets), 5 clips, 1024² maps, 3.2 MB GLB |
-| Beagle clips | `idle`, `walk` 0.51 m/s, `trot` 1.27 m/s, `run` (gallop) 2.22 m/s, `sniff`. They loop, keep feet planted in stance, and carry footfall events |
+| Beagle clips | `idle`, `walk` 0.51 m/s, `trot` 1.27 m/s, `run` (gallop) 2.08 m/s, `sniff`. They loop, keep feet planted in stance, and carry footfall events |
 | Motion families | Quadrupeds only; other body plans need their own generators |
 
 ## Beagle provenance
@@ -177,10 +177,13 @@ MIT
 ## Known limits (Beagle)
 
 - The traced standing pose has nearly straight hind legs, so the gaits shift
-  the hind stride window forward and lower the body to keep reach: walk 1.1 cm,
-  trot 1.7 cm, gallop 2.4 cm (in metres at 0.38 m per unit).
-- Reach also caps speed: the gallop runs at 2.2 m/s, well below a real
+  the hind stride window forward and lower the body to keep reach: walk 1.5 cm,
+  trot 2.3 cm, gallop 3.6 cm (in metres at 0.38 m per unit).
+- Reach also caps speed: the gallop runs at 2.1 m/s, well below a real
   beagle's top speed.
+- The foreleg's carpus (wrist) joint sits about a quarter of the way up the
+  leg. The traced recipe put it 4 cm off the ground, which made the swing
+  fold read as a pointed toe. The leg outline is unchanged.
 - With the feet planted, the sniff brings the nose to about half of leg height,
   not to the ground. Bending the neck further curled the head under the chest.
   A slight crease forms at the throat at full dip.

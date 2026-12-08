@@ -197,7 +197,7 @@ async function showGLB(buffer, label) {
   if (params.get('clip')) {
     $('clip').value = params.get('clip');
     playClip(params.get('clip'), params.has('t') ? Number(params.get('t')) : null);
-  } else if (gltf.animations[0]) { $('clip').value = gltf.animations[0].name; playClip(gltf.animations[0].name); }
+  } else if (gltf.animations[0] && !params.has('rest')) { $('clip').value = gltf.animations[0].name; playClip(gltf.animations[0].name); }
   const tris = mesh?.geometry.index ? mesh.geometry.index.count / 3 : 0;
   status(`${label}${lods.length ? `\n${mesh.name}: ${tris.toLocaleString()} tris (${lods.length} LODs)` : ''}\n`
     + `clips: ${gltf.animations.map((c) => c.name).join(', ') || 'none'}`);
