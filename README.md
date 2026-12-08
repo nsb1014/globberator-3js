@@ -1,5 +1,11 @@
 # Globberator 3JS
 
+> **Frozen.** Development continues in Rust at
+> [nsb1014/globberator-rs](https://github.com/nsb1014/globberator-rs), which
+> builds the same recipes and matches this implementation's output (parity
+> fixtures exported by `tools/export-fixtures.js`). This repository stays as
+> the reference until it is retired; send new work to the Rust repository.
+
 Procedural clay creatures as game assets, built with three.js. A JSON recipe
 places a spine, limbs and parts from a part library. The assembler blends
 every part into one smooth clay surface and rigs it. The export then produces a
