@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { assemble } from '../src/assemble.js';
+import { assemble, layout, CLAY_TONE } from '../src/assemble.js';
 import { exportGLB } from '../src/export/glb.js';
 
 const recipe = JSON.parse(readFileSync(new URL('../examples/beagle/recipe.json', import.meta.url), 'utf8'));
@@ -84,4 +84,37 @@ test('GLB export reimports with skin, joints and clay material', async () => {
   assert.equal(skinned.geometry.getAttribute('position').count, geo.getAttribute('position').count);
   assert.ok(skinned.geometry.getAttribute('color'), 'vertex tone kept');
   assert.equal(skinned.material.name, 'Globberator Clay');
+});
+
+test('ear blades hang clear of the neck and chest at rest', () => {
+  const lay = layout(recipe);
+  const body = lay.primitives.filter((p) => p.bone !== 'head');
+  for (const m of lay.meshes) {
+    const n = m.positions.length / 3;
+    for (let v = 0; v < n; v++) {
+      if (m.weights[v][0][1] > 0.5) continue; // root, embedded in the head by design
+      const [x, y, z] = [m.positions[3 * v], m.positions[3 * v + 1], m.positions[3 * v + 2]];
+      for (const p of body) assert.ok(p.sdf(x, y, z) > 0, `ear vertex ${v} inside ${p.tag}`);
+    }
+  }
+});
+
+test('clay tone survives the GLB round trip in linear space', async () => {
+  // Tones are authored as sRGB values; glTF COLOR_0 is linear, so the stored
+  // value is the sRGB→linear conversion and renderers convert back on output.
+  const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const gltf = await new GLTFLoader().parseAsync((await exportGLB(asset.mesh)).buffer, '');
+  let skinned = null;
+  gltf.scene.traverse((o) => { if (o.isSkinnedMesh) skinned = o; });
+  const color = skinned.geometry.getAttribute('color');
+  const values = new Set();
+  for (let i = 0; i < color.count; i += 97) values.add(color.getX(i).toFixed(3));
+  assert.ok(values.has(toLinear(CLAY_TONE).toFixed(3)), 'neutral clay present');
+  let darkest = 1;
+  for (let i = 0; i < color.count; i++) darkest = Math.min(darkest, color.getX(i));
+  assert.ok(darkest < toLinear(0.12), 'dark nose and eye tones present');
+  // three.js's own linear→sRGB conversion recovers the authored tone.
+  const clay = [...values].map(Number).find((v) => Math.abs(v - toLinear(CLAY_TONE)) < 1e-3);
+  const srgb = new THREE.Color(clay, clay, clay).convertLinearToSRGB().r;
+  assert.ok(Math.abs(srgb - CLAY_TONE) < 2e-3, `clay reads back as sRGB ${srgb}`);
 });

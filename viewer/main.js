@@ -7,6 +7,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { assemble } from '../src/assemble.js';
 import { exportGLB } from '../src/export/glb.js';
+import { buildClips } from '../src/anim/index.js';
 
 const recipes = Object.fromEntries(
   Object.entries(import.meta.glob('/examples/*/recipe.json', { eager: true, import: 'default' }))
@@ -47,7 +48,8 @@ grid.material.opacity = 0.35;
 grid.material.transparent = true;
 scene.add(grid);
 
-let current = null; // { object, mesh, helper, clayColors, mixer, clips }
+let current = null; // { object, mesh, helper, clayColors, mixer, clips, action }
+let playing = true;
 const clock = new THREE.Clock();
 
 function clear() {
@@ -69,7 +71,29 @@ function show(object, mesh, extra = {}) {
   select.length = 1;
   for (const bone of mesh?.skeleton?.bones || []) select.add(new Option(bone.name, bone.name));
   applyWire();
+  const clipSelect = $('clip');
+  clipSelect.length = 1;
+  for (const clip of current.clips || []) clipSelect.add(new Option(`${clip.name} (${clip.duration.toFixed(2)} s)`, clip.name));
   setView(params.get('view') || 'three_quarter');
+}
+
+function playClip(name, at = null) {
+  if (!current?.mixer) return;
+  current.mixer.stopAllAction();
+  current.action = null;
+  const clip = current.clips.find((c) => c.name === name);
+  if (!clip) {
+    current.mixer.setTime(0);
+    current.object.traverse((o) => { if (o.isBone) o.quaternion.identity(); });
+    current.mesh?.skeleton?.pose();
+    return;
+  }
+  current.action = current.mixer.clipAction(clip).play();
+  if (at !== null) {
+    playing = false;
+    current.mixer.setTime(at * clip.duration);
+  }
+  $('play').textContent = playing ? 'Pause' : 'Play';
 }
 
 function bounds() {
@@ -136,10 +160,16 @@ async function build(name) {
   status(`building ${name} at voxel ${voxel}…`);
   await new Promise((r) => setTimeout(r, 20));
   const asset = assemble(recipe, { voxel });
-  show(asset.mesh, asset.mesh, { asset, name });
+  const motion = buildClips(asset, recipe);
+  show(asset.mesh, asset.mesh, { asset, name, mixer: new THREE.AnimationMixer(asset.mesh), clips: motion.clips, motion: motion.report });
+  if (params.get('clip')) {
+    $('clip').value = params.get('clip');
+    playClip(params.get('clip'), params.has('t') ? Number(params.get('t')) : null);
+  }
   const r = asset.report;
   status(`${r.name}: ${r.vertices.toLocaleString()} verts, ${r.triangles.toLocaleString()} tris\n`
-    + `${r.bones} bones, ${r.primitives} primitives\nbuilt in ${r.timings.total} ms`);
+    + `${r.bones} bones, ${r.primitives} primitives\nbuilt in ${r.timings.total} ms\n`
+    + motion.report.map((c) => `${c.name}: ${c.duration.toFixed(2)} s${c.speed ? `, ${c.speed.toFixed(2)} u/s` : ''}`).join('\n'));
   if (params.get('bone')) { $('weights').value = params.get('bone'); showWeights(params.get('bone')); }
   window.__viewerReady = true;
 }
@@ -151,7 +181,7 @@ async function openGLB(file) {
   gltf.scene.traverse((o) => { if (o.isSkinnedMesh || (o.isMesh && !mesh)) mesh = o; });
   const mixer = new THREE.AnimationMixer(gltf.scene);
   show(gltf.scene, mesh, { mixer, clips: gltf.animations });
-  if (gltf.animations[0]) mixer.clipAction(gltf.animations[0]).play();
+  if (gltf.animations[0]) { $('clip').value = gltf.animations[0].name; playClip(gltf.animations[0].name); }
   status(`${file.name}\nclips: ${gltf.animations.map((c) => c.name).join(', ') || 'none'}`);
 }
 
@@ -167,6 +197,14 @@ $('recipe').onchange = () => build($('recipe').value);
 $('voxel').onchange = () => build($('recipe').value);
 document.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => setView(b.dataset.view); });
 $('wire').onchange = applyWire;
+$('clip').onchange = () => { playing = true; playClip($('clip').value); };
+$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; };
+$('scrub').oninput = () => {
+  if (!current?.action) return;
+  playing = false;
+  $('play').textContent = 'Play';
+  current.mixer.setTime(Number($('scrub').value) * current.action.getClip().duration);
+};
 $('bones').onchange = () => { if (current?.helper) current.helper.visible = $('bones').checked; };
 $('weights').onchange = () => showWeights($('weights').value);
 $('open').onchange = (e) => e.target.files[0] && openGLB(e.target.files[0]);
@@ -185,10 +223,14 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 window.__setView = setView;
+window.__setClipTime = (name, t) => { playClip(name, t); current?.mixer?.update(0); };
 
 renderer.setAnimationLoop(() => {
   const dt = clock.getDelta();
-  current?.mixer?.update(dt);
+  if (playing && current?.mixer) {
+    current.mixer.update(dt * Number($('speed').value));
+    if (current.action) $('scrub').value = (current.action.time / current.action.getClip().duration) % 1;
+  }
   controls.update();
   renderer.render(scene, camera);
 });

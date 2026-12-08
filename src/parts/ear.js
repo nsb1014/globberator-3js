@@ -35,7 +35,7 @@ export function dropEar(ctx, params) {
       const x = front + (rear - front) * t;
       const flare = Math.sin(Math.PI * Math.min(1, (y - y0) / (span * 1.055))) ** 0.55;
       const inset = (7 + 5 * t) * Math.max(0, (y - (y0 + 39)) / (span * 0.71)) ** 1.15;
-      const turn = (8 * t + 9 * t * t) * Math.min(1, (rear - front) / 38);
+      const turn = (params.trailingCurl ?? 1) * (8 * t + 9 * t * t) * Math.min(1, (rear - front) / 38);
       const billow = 6 * Math.sin(Math.PI * Math.min(1, Math.max(0, (y - (y0 + 22)) / (span * 0.84)))) ** 1.6 * (1 - t) ** 1.5;
       const w = width + fold + thick * Math.sin(a) - inset - turn * flare + billow;
       const p = frame.toWorld(x, y, side * w);
@@ -80,13 +80,40 @@ export function dropEar(ctx, params) {
   if (vol < 0) for (let i = 0; i < indices.length; i += 3) [indices[i + 1], indices[i + 2]] = [indices[i + 2], indices[i + 1]];
 
   const [px, py, pw] = params.pivot;
+  const pivot = frame.toWorld(px, py, side * pw);
+  // Rest carriage about the pivot: `splay` swings the blade outward from the
+  // cheek (about the forward axis), `swing` forward (about the lateral axis).
+  const rest = params.rest || {};
+  const splay = ((rest.splay ?? 0) * Math.PI) / 180 * side;
+  const swing = ((rest.swing ?? 0) * Math.PI) / 180;
+  if (splay || swing) {
+    const [cs, ss, cw, sw] = [Math.cos(splay), Math.sin(splay), Math.cos(swing), Math.sin(swing)];
+    for (let k = 0; k < positions.length; k += 3) {
+      let x = positions[k] - pivot[0];
+      let y = positions[k + 1] - pivot[1];
+      let z = positions[k + 2] - pivot[2];
+      // Splay about +Z (a downward blade on the left side turns toward +X).
+      [x, y] = [x * cs - y * ss, x * ss + y * cs];
+      // Swing about +X (a downward blade turns toward +Z).
+      [y, z] = [y * cw - z * sw, y * sw + z * cw];
+      positions[k] = x + pivot[0];
+      positions[k + 1] = y + pivot[1];
+      positions[k + 2] = z + pivot[2];
+    }
+  }
+  if (ctx.clearance && params.clearance !== false) conform(positions, rings, hang, side, ctx.clearance, params.clearance ?? 0.006);
   const root = `${ctx.uid}${ctx.suffix}`;
   const tip = `${ctx.uid}_tip${ctx.suffix}`;
-  const tipY = y0 + span * 0.55;
-  const [tf, tr] = profile(tipY, tmp);
+  // Tip bone sits on the blade's centre line, 55% of the way down (after rest carriage).
+  const tipRing = Math.round(0.55 * (rings - 1));
+  let tx = 0; let ty = 0; let tz = 0;
+  for (let i = 0; i < SIDES; i++) {
+    const k = 3 * (tipRing * SIDES + i);
+    tx += positions[k]; ty += positions[k + 1]; tz += positions[k + 2];
+  }
   const bones = [
-    { name: root, parent: host.bone, position: frame.toWorld(px, py, side * pw) },
-    { name: tip, parent: root, position: frame.toWorld((tf + tr) / 2, tipY, side * pw) },
+    { name: root, parent: host.bone, position: pivot },
+    { name: tip, parent: root, position: [tx / SIDES, ty / SIDES, tz / SIDES] },
   ];
   const smooth = (a, b, x) => {
     const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -101,4 +128,47 @@ export function dropEar(ctx, params) {
     meshes: [{ positions: Float32Array.from(positions), indices: Uint32Array.from(indices), weights, tone: params.tone }],
     bones,
   };
+}
+
+/**
+ * Drape the blade over whatever it hangs against: shift each ring outward
+ * (laterally) until every vertex clears the surface by `gap`. Offsets are
+ * smoothed down the blade and never fall below what each ring needs; the
+ * root, which is meant to sit inside the head, is left in place.
+ */
+function conform(positions, rings, hang, side, distance, gap) {
+  const need = new Float64Array(rings);
+  for (let pass = 0; pass < 3; pass++) {
+    for (let j = 0; j < rings; j++) {
+      if (hang[j * SIDES] < 0.12) continue;
+      let worst = 0;
+      for (let i = 0; i < SIDES; i++) {
+        const k = 3 * (j * SIDES + i);
+        const d = distance(positions[k] + side * need[j], positions[k + 1], positions[k + 2]);
+        worst = Math.max(worst, gap - d);
+      }
+      need[j] += worst;
+    }
+  }
+  // Gaussian-smoothed envelope, at least the raw requirement, eased in from the root.
+  const sigma = 3;
+  const out = new Float64Array(rings);
+  for (let j = 0; j < rings; j++) {
+    let sum = 0; let wsum = 0;
+    for (let k = 0; k < rings; k++) {
+      const w = Math.exp(-(((k - j) / sigma) ** 2) / 2);
+      sum += w * need[k]; wsum += w;
+    }
+    out[j] = Math.max(need[j], sum / wsum);
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    for (let j = 1; j < rings - 1; j++) out[j] = Math.max(need[j], (out[j - 1] + 2 * out[j] + out[j + 1]) / 4);
+  }
+  for (let j = 0; j < rings; j++) {
+    const ease = Math.min(1, Math.max(0, (hang[j * SIDES] - 0.02) / 0.15));
+    const dx = side * out[j] * (hang[j * SIDES] < 0.12 ? ease : 1);
+    for (let i = 0; i < SIDES; i++) positions[3 * (j * SIDES + i)] += dx;
+  }
+  // The tip cap centre follows its ring (the root cap stays embedded).
+  positions[3 * (rings * SIDES + 1)] += side * out[rings - 1];
 }

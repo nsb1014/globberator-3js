@@ -2,6 +2,7 @@
 // Headless review renders through the real viewer (Vite + Chromium).
 //   node tools/render.js examples/beagle/recipe.json --out DIR
 //        [--views side,front,three_quarter,top,head] [--voxel 0.006] [--bone NAME] [--size 1200x800]
+//        [--clip NAME --frames 8]   frames sampled evenly through the clip
 
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -45,12 +46,23 @@ async function main() {
     await page.waitForFunction(() => window.__viewerReady || window.__viewerError, null, { timeout: 180000 });
     const error = await page.evaluate(() => window.__viewerError);
     if (error) throw new Error(error);
+    const frames = args.clip ? Number(args.frames || 8) : 0;
     for (const view of views) {
       await page.evaluate((v) => window.__setView(v), view);
-      await page.waitForTimeout(400);
-      const file = path.join(args.out, `${view}${args.bone ? `_${args.bone}` : ''}.png`);
-      await page.screenshot({ path: file });
-      console.log(file);
+      if (!frames) {
+        await page.waitForTimeout(400);
+        const file = path.join(args.out, `${view}${args.bone ? `_${args.bone}` : ''}.png`);
+        await page.screenshot({ path: file });
+        console.log(file);
+        continue;
+      }
+      for (let i = 0; i < frames; i++) {
+        await page.evaluate(([c, t]) => window.__setClipTime(c, t), [args.clip, i / frames]);
+        await page.waitForTimeout(150);
+        const file = path.join(args.out, `${view}_${args.clip}_${String(i).padStart(2, '0')}.png`);
+        await page.screenshot({ path: file });
+        console.log(file);
+      }
     }
   } finally {
     await browser.close();

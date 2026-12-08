@@ -126,7 +126,19 @@ export function layout(recipe) {
         if (part.offset) origin = vec.add(origin, part.offset);
         bone = part.bone || trunk.boneAt(spine.project(...origin));
       }
-      const out = gen({ uid: part.uid, side, suffix, origin, bone, host, spine }, part.params || {});
+      // Signed distance to everything already placed except the host's own
+      // surfaces, for parts that drape over the body (ears, flaps).
+      const others = primitives.filter((p) => p.bone !== bone);
+      const clearance = (x, y, z) => {
+        let d = Infinity;
+        for (const p of others) {
+          const b = p.bounds;
+          if (x < b.min[0] || y < b.min[1] || z < b.min[2] || x > b.max[0] || y > b.max[1] || z > b.max[2]) continue;
+          d = Math.min(d, p.sdf(x, y, z));
+        }
+        return d;
+      };
+      const out = gen({ uid: part.uid, side, suffix, origin, bone, host, spine, clearance }, part.params || {});
       bones.push(...(out.bones || []));
       primitives.push(...(out.primitives || []));
       meshes.push(...(out.meshes || []));
@@ -225,7 +237,8 @@ export function assemble(recipe, options = {}) {
   const t2 = performance.now();
 
   progress('skin');
-  const skin = skinClay(clayMesh.positions, lay.primitives, boneIndex, falloff, voxel * 0.75);
+  // Tone uses a much tighter falloff than weights so dark features keep a crisp edge.
+  const skin = skinClay(clayMesh.positions, lay.primitives, boneIndex, falloff, voxel * 0.2);
 
   // Merge clay with direct meshes.
   const pieces = [{ positions: clayMesh.positions, indices: clayMesh.indices, ...skin }];

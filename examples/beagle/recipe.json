@@ -2,7 +2,7 @@
  "format": "globberator3js.recipe",
  "version": 1,
  "name": "Beagle",
- "notes": "Standing Beagle converted from the Python Globberator example (examples/land). Side-view proportions are traced; transverse breadths, joint centres and limb root depths are estimates.",
+ "notes": "Standing Beagle converted from the Python Globberator example (examples/land): spine, limb mounts, and the trunk, head and ear tables traced from BlueIllusions' side photograph. Transverse breadths, joint centres and limb root depths are estimates; limb root radii and mounts were retuned so all four soles rest on the ground. The head offset places its trace origin (photo px 220,155) where the trunk trace puts it.",
  "clay": {
   "voxel": 0.008,
   "smoothing": 3,
@@ -440,7 +440,7 @@
       220,
       155
      ],
-     "source": "BlueIllusions, Dog_side_view.jpg (800×589)"
+     "source": "BlueIllusions, Dog_side_view.jpg (800\u00d7589)"
     },
     "blend": 0.03,
     "sections": [
@@ -647,7 +647,12 @@
       "blend": 0.6
      }
     ]
-   }
+   },
+   "offset": [
+    0,
+    0.0757,
+    0.0247
+   ]
   },
   {
    "uid": "ear",
@@ -660,7 +665,7 @@
       220,
       155
      ],
-     "source": "BlueIllusions, Dog_side_view.jpg (800×589)"
+     "source": "BlueIllusions, Dog_side_view.jpg (800\u00d7589)"
     },
     "levels": [
      [
@@ -765,7 +770,13 @@
      195,
      147,
      34
-    ]
+    ],
+    "rest": {
+     "splay": 0,
+     "swing": 0
+    },
+    "clearance": 0.003,
+    "trailingCurl": 0.2
    }
   }
  ],
@@ -773,6 +784,7 @@
   "clips": [
    "idle",
    "walk",
+   "trot",
    "run",
    "sniff"
   ],
@@ -781,6 +793,16 @@
    "front",
    "three_quarter",
    "head"
+  ]
+ },
+ "motion": {
+  "fps": 30,
+  "include": [
+   "idle",
+   "walk",
+   "trot",
+   "run",
+   "sniff"
   ]
  }
 }
