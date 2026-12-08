@@ -776,7 +776,9 @@
      "swing": 0
     },
     "clearance": 0.003,
-    "trailingCurl": 0.2
+    "trailingCurl": 0.2,
+    "foldScale": 0.4,
+    "billowScale": 0.3
    }
   }
  ],

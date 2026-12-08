@@ -30,13 +30,13 @@ export function dropEar(ctx, params) {
     for (let i = 0; i < SIDES; i++) {
       const a = (i * 2 * Math.PI) / SIDES;
       const t = 0.5 + 0.5 * Math.cos(a);
-      const fold = (6.4 * Math.exp(-(((t - 0.2) / 0.22) ** 2)) - 6 * Math.exp(-(((t - 0.79) / 0.16) ** 2)))
+      const fold = (params.foldScale ?? 1) * (6.4 * Math.exp(-(((t - 0.2) / 0.22) ** 2)) - 6 * Math.exp(-(((t - 0.79) / 0.16) ** 2)))
         * Math.sin((Math.PI * (y - (y0 - 1))) / (span + 21));
       const x = front + (rear - front) * t;
       const flare = Math.sin(Math.PI * Math.min(1, (y - y0) / (span * 1.055))) ** 0.55;
       const inset = (7 + 5 * t) * Math.max(0, (y - (y0 + 39)) / (span * 0.71)) ** 1.15;
       const turn = (params.trailingCurl ?? 1) * (8 * t + 9 * t * t) * Math.min(1, (rear - front) / 38);
-      const billow = 6 * Math.sin(Math.PI * Math.min(1, Math.max(0, (y - (y0 + 22)) / (span * 0.84)))) ** 1.6 * (1 - t) ** 1.5;
+      const billow = (params.billowScale ?? 1) * 6 * Math.sin(Math.PI * Math.min(1, Math.max(0, (y - (y0 + 22)) / (span * 0.84)))) ** 1.6 * (1 - t) ** 1.5;
       const w = width + fold + thick * Math.sin(a) - inset - turn * flare + billow;
       const p = frame.toWorld(x, y, side * w);
       positions.push(p[0], p[1], p[2]);

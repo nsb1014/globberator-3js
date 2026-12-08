@@ -340,8 +340,9 @@ function earDynamics(frames, fps, ears) {
       // Hang toward gravity against head pitch; swing back when the head
       // accelerates forward; lift outward when the head drops fast.
       target.push({
-        swing: -0.85 * pitch[i] - 2.2 * az,
-        splay: 6 * Math.max(0, -ay - 1) ** 0.8,
+        // Inertial swing is capped: a pendant ear flexes, it doesn't fly.
+        swing: -0.85 * pitch[i] + THREE.MathUtils.clamp(-1.2 * az, -8, 8),
+        splay: 2.5 * Math.max(0, -ay - 1) ** 0.8,
       });
     }
     const sim = (key, freq, zeta, gain = 1) => {
@@ -363,10 +364,12 @@ function earDynamics(frames, fps, ears) {
     const swing = sim('swing', 2.4, 0.35);
     const splay = sim('splay', 2.0, 0.4);
     const tipSwing = sim('swing', 1.8, 0.3, 0.35);
+    // The tip bone carries part of the splay so the blade bends instead of pivoting rigidly.
+    const tipSplay = sim('splay', 1.6, 0.35, 0.8);
     for (let i = 0; i <= n; i++) {
       const k = i % n;
-      const root = new THREE.Quaternion().setFromEuler(new THREE.Euler(swing[k] * D2R, 0, ear.side * Math.min(25, splay[k]) * D2R));
-      const tip = new THREE.Quaternion().setFromAxisAngle(X, tipSwing[k] * D2R);
+      const root = new THREE.Quaternion().setFromEuler(new THREE.Euler(swing[k] * D2R, 0, ear.side * THREE.MathUtils.clamp(splay[k], 0, 8) * D2R));
+      const tip = new THREE.Quaternion().setFromEuler(new THREE.Euler(tipSwing[k] * D2R, 0, ear.side * THREE.MathUtils.clamp(tipSplay[k], 0, 7) * D2R));
       frames[i].quats.set(ear.root, root);
       frames[i].quats.set(ear.tip, tip);
     }
